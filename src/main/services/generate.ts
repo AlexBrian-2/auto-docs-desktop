@@ -1,4 +1,4 @@
-import { getDb } from './db'
+import { getFiles, getSymbols, getExportedSymbols, getChunks, replaceChunks, getDocs, insertDoc, getReview, insertReview } from './store'
 import { chat } from './llm'
 import { chunkFile, searchChunks, embed, cosine } from './rag'
 import { parseByLanguage } from './parse'
@@ -9,27 +9,23 @@ export interface GenOpts { types: string[]; audience?: string; tone?: string }
 const SYSTEM = (audience: string, tone: string) => `You are a senior technical writer and domain expert. Audience: ${audience}. Tone: ${tone}. Always ground claims in provided code context. Include citations as (file:line). Be accurate; never invent APIs.`
 
 export async function runGeneration(projectId: string, settings: any, opts: GenOpts, emit: (e: any) => void) {
-  const db = getDb()
-  const files = db.prepare('SELECT * FROM files WHERE projectId=?').all(projectId) as any[]
-  const symbols = db.prepare('SELECT * FROM symbols WHERE projectId=?').all(projectId) as any[]
-  const exportedSyms = symbols.filter(s => s.exported === 1)
+  const files = getFiles(projectId)
+  const symbols = getSymbols(projectId)
+  const exportedSyms = getExportedSymbols(projectId)
 
   // build chunks + embeddings if not present
-  let chunks = db.prepare('SELECT * FROM chunks WHERE projectId=?').all(projectId) as any[]
+  let chunks = getChunks(projectId)
   if (chunks.length === 0) {
     emit({ stage: 'chunking', message: 'Chunking codebase' })
     const allChunks: any[] = []
     for (const f of files) {
-      for (const c of chunkFile(f.path, f.content)) allChunks.push({ id: randomUUID(), projectId, filePath: f.path, startLine: c.startLine, endLine: c.endLine, text: c.text })
+      for (const c of chunkFile(f.path, f.content)) allChunks.push({ id: randomUUID(), projectId, filePath: f.path, startLine: c.startLine, endLine: c.endLine, text: c.text, embedding: null })
     }
     emit({ stage: 'embedding', message: `Embedding ${allChunks.length} chunks` })
     const embs = await embed(allChunks.map(c => c.text), settings)
-    const ins = db.prepare('INSERT INTO chunks (id,projectId,filePath,startLine,endLine,text,embedding) VALUES (?,?,?,?,?,?,?)')
-    const tx = db.transaction(() => {
-      allChunks.forEach((c, i) => ins.run(c.id, projectId, c.filePath, c.startLine, c.endLine, c.text, JSON.stringify(embs[i])))
-    })
-    tx()
-    chunks = db.prepare('SELECT * FROM chunks WHERE projectId=?').all(projectId) as any[]
+    allChunks.forEach((c, i) => { c.embedding = JSON.stringify(embs[i]) })
+    replaceChunks(projectId, allChunks)
+    chunks = getChunks(projectId)
   }
   const parsedChunks = chunks.map(c => ({ ...c, embedding: JSON.parse(c.embedding) }))
 
@@ -77,15 +73,11 @@ ${analysisCtx}`
     const content = await chat(settings, [{ role: 'system', content: SYSTEM(audience, tone) }, { role: 'user', content: prompt }])
     const id = randomUUID()
     const confidence = estimateConfidence(content, exportedSyms)
-    db.prepare('INSERT INTO docs (id,projectId,type,title,content,confidence,status,createdAt) VALUES (?,?,?,?,?,?,?,?)').run(
-      id, projectId, type, titleFor(type, analysis), content, confidence, 'draft', new Date().toISOString()
-    )
+    insertDoc({ id, projectId, type, title: titleFor(type, analysis), content, confidence, status: 'draft', createdAt: new Date().toISOString() })
     results.push({ id, type, title: titleFor(type, analysis), content, confidence })
     // review queue for low confidence
     if (confidence < 0.7) {
-      db.prepare('INSERT INTO review_items (id,projectId,docId,section,reason,content,status) VALUES (?,?,?,?,?,?,?)').run(
-        randomUUID(), projectId, id, type, 'Low confidence generation', content.slice(0, 500), 'pending'
-      )
+      insertReview({ id: randomUUID(), projectId, docId: id, section: type, reason: 'Low confidence generation', content: content.slice(0, 500), status: 'pending' })
     }
   }
 
@@ -100,9 +92,7 @@ ${analysisCtx}`
   for (const iss of issues) {
     const r = results.find(x => x.type === iss.docType)
     if (r) {
-      db.prepare('INSERT INTO review_items (id,projectId,docId,section,reason,content,status) VALUES (?,?,?,?,?,?,?)').run(
-        randomUUID(), projectId, r.id, iss.symbol || iss.docType, iss.reason || 'Fact-check issue', '', 'pending'
-      )
+      insertReview({ id: randomUUID(), projectId, docId: r.id, section: iss.symbol || iss.docType, reason: iss.reason || 'Fact-check issue', content: '', status: 'pending' })
     }
   }
 

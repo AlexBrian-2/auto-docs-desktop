@@ -1,11 +1,10 @@
-import { getDb } from './db'
+import { getDoc } from './store'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
 
 export async function exportDoc(projectId: string, docId: string, format: string): Promise<string> {
-  const db = getDb()
-  const doc = db.prepare('SELECT * FROM docs WHERE id=? AND projectId=?').get(docId, projectId) as any
+  const doc = getDoc(docId, projectId) as any
   if (!doc) throw new Error('doc not found')
   const outDir = join(app.getPath('documents'), 'Auto-Docs', projectId)
   mkdirSync(outDir, { recursive: true })
