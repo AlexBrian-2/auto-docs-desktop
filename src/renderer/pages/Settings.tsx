@@ -1,4 +1,9 @@
 import { useEffect, useState } from 'react'
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../components/ui/card'
+import { Button } from '../components/ui/button'
+import { Input } from '../components/ui/input'
+import { Label } from '../components/ui/label'
+import { Save, Server } from 'lucide-react'
 
 export default function Settings() {
   const [s, setS] = useState<any>({})
@@ -6,21 +11,42 @@ export default function Settings() {
   const save = async () => { await window.api.setSettings(s); alert('Saved') }
   const set = (k: string, v: any) => setS((prev: any) => ({ ...prev, [k]: v }))
   return (
-    <div className="max-w-2xl">
-      <h2 className="text-2xl font-bold mb-4">Settings</h2>
-      <div className="card flex flex-col gap-3">
-        <label className="text-sm">API Key (OpenAI or compatible)</label>
-        <input className="border rounded px-3 py-2" type="password" value={s.apiKey || ''} onChange={e => set('apiKey', e.target.value)} />
-        <label className="text-sm">Base URL (optional, for local LLM)</label>
-        <input className="border rounded px-3 py-2" placeholder="http://localhost:11434/v1" value={s.baseUrl || ''} onChange={e => set('baseUrl', e.target.value)} />
-        <label className="text-sm">Chat Model</label>
-        <input className="border rounded px-3 py-2" value={s.model || ''} onChange={e => set('model', e.target.value)} />
-        <label className="text-sm">Embedding Model</label>
-        <input className="border rounded px-3 py-2" value={s.embeddingModel || ''} onChange={e => set('embeddingModel', e.target.value)} />
-        <label className="text-sm">Temperature</label>
-        <input className="border rounded px-3 py-2" type="number" step="0.1" value={s.temperature ?? 0.3} onChange={e => set('temperature', parseFloat(e.target.value))} />
-        <button onClick={save} className="bg-blue-600 text-white rounded px-4 py-2">Save</button>
+    <div className="max-w-2xl mx-auto space-y-6">
+      <div>
+        <h2 className="text-3xl font-bold tracking-tight">Settings</h2>
+        <p className="text-muted-foreground">Configure your LLM provider and generation defaults.</p>
       </div>
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2"><Server className="h-5 w-5"/>LLM Provider</CardTitle>
+          <CardDescription>Use OpenAI or any OpenAI-compatible endpoint (Ollama, LM Studio) for fully local operation.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="space-y-2">
+            <Label>API Key</Label>
+            <Input type="password" value={s.apiKey || ''} onChange={e => set('apiKey', e.target.value)} />
+          </div>
+          <div className="space-y-2">
+            <Label>Base URL (optional)</Label>
+            <Input placeholder="http://localhost:11434/v1" value={s.baseUrl || ''} onChange={e => set('baseUrl', e.target.value)} />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label>Chat Model</Label>
+              <Input value={s.model || ''} onChange={e => set('model', e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label>Embedding Model</Label>
+              <Input value={s.embeddingModel || ''} onChange={e => set('embeddingModel', e.target.value)} />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label>Temperature</Label>
+            <Input type="number" step="0.1" value={s.temperature ?? 0.3} onChange={e => set('temperature', parseFloat(e.target.value))} />
+          </div>
+          <Button onClick={save}><Save className="h-4 w-4 mr-2"/>Save Settings</Button>
+        </CardContent>
+      </Card>
     </div>
   )
 }

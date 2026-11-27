@@ -1,5 +1,5 @@
 import * as parser from '@babel/parser'
-import traverse from '@babel/traverse'
+const traverse: any = require('@babel/traverse').default
 import * as t from '@babel/types'
 import { randomUUID } from 'node:crypto'
 
@@ -14,37 +14,37 @@ export function parseJsTs(filePath: string, code: string): Symbol[] {
     try { ast = parser.parse(code, { sourceType: 'script', plugins: ['typescript','jsx'] }) } catch { return syms }
   }
   traverse(ast, {
-    FunctionDeclaration(p) {
+    FunctionDeclaration(p: any) {
       const n = p.node.id?.name
       if (n) syms.push(mk(filePath, n, 'function', p.node, code))
     },
-    ClassDeclaration(p) {
+    ClassDeclaration(p: any) {
       const n = p.node.id?.name
       if (n) syms.push(mk(filePath, n, 'class', p.node, code))
     },
-    VariableDeclarator(p) {
+    VariableDeclarator(p: any) {
       if (t.isIdentifier(p.node.id) && (t.isArrowFunctionExpression(p.node.init) || t.isFunctionExpression(p.node.init))) {
         syms.push(mk(filePath, p.node.id.name, 'function', p.node, code))
       }
     },
-    TSInterfaceDeclaration(p) { syms.push(mk(filePath, p.node.id.name, 'interface', p.node, code)) },
-    TSTypeAliasDeclaration(p) { syms.push(mk(filePath, p.node.id.name, 'type', p.node, code)) },
-    ExportNamedDeclaration(p) {
+    TSInterfaceDeclaration(p: any) { syms.push(mk(filePath, p.node.id.name, 'interface', p.node, code)) },
+    TSTypeAliasDeclaration(p: any) { syms.push(mk(filePath, p.node.id.name, 'type', p.node, code)) },
+    ExportNamedDeclaration(p: any) {
       // mark exported symbols by name already added; best-effort: add export flag later
     }
   })
   // mark exported: naive re-scan
   const exportedNames = new Set<string>()
   traverse(ast, {
-    ExportNamedDeclaration(p) {
+    ExportNamedDeclaration(p: any) {
       if (p.node.declaration) {
         if (t.isFunctionDeclaration(p.node.declaration) && p.node.declaration.id) exportedNames.add(p.node.declaration.id.name)
         if (t.isClassDeclaration(p.node.declaration) && p.node.declaration.id) exportedNames.add(p.node.declaration.id.name)
-        if (t.isVariableDeclaration(p.node.declaration)) p.node.declaration.declarations.forEach(d => { if (t.isIdentifier(d.id)) exportedNames.add(d.id.name) })
+        if (t.isVariableDeclaration(p.node.declaration)) p.node.declaration.declarations .forEach((d: any) => { if (t.isIdentifier(d.id)) exportedNames.add(d.id.name) })
       }
-      if (p.node.specifiers) p.node.specifiers.forEach(s => { if (t.isExportSpecifier(s) && t.isIdentifier(s.exported)) exportedNames.add(s.exported.name) })
+      if (p.node.specifiers) p.node.specifiers.forEach((s: any) => { if (t.isExportSpecifier(s) && t.isIdentifier(s.exported)) exportedNames.add(s.exported.name) })
     },
-    ExportDefaultDeclaration(p) { if (t.isIdentifier(p.node.declaration)) exportedNames.add(p.node.declaration.name + ':default') }
+    ExportDefaultDeclaration(p: any) { if (t.isIdentifier(p.node.declaration)) exportedNames.add(p.node.declaration.name + ':default') }
   })
   for (const s of syms) s.exported = exportedNames.has(s.name)
   return syms
